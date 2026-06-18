@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+
+# Testing
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Linting / type checking
+.ruff_cache/
+
+# Environment / secrets
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+*~
+*.swp
+
+# Misc
+*.log
+.ipynb_checkpoints/
+
+# news_docs
+news_docs/
+
+
+# env
+env/
+
+# config
+config/

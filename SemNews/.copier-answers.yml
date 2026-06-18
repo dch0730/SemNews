@@ -1,0 +1,14 @@
+# Changes here will be overwritten by Copier
+_commit: v0.3.2
+_src_path: gh:alan-turing-institute/python-project-template
+coc: their_coc
+email: kim.mj1031108@gmail.com
+full_name: dch0730
+license: MIT
+min_python_version: '3.14'
+org: dch0730
+project_name: SemNews
+project_short_description: semiconductor new from KSIA
+python_name: semnews
+typing: loose
+url: https://github.com/dch0730/SemNews
