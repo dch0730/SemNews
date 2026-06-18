@@ -1,8 +1,9 @@
 import argparse
 from datetime import datetime
+import os
 import sys
 from semnews.scraper import fetch_news_links, extract_article_content, save_to_doc
-from semnews.summarize import compile_docx_to_html
+from semnews.summarize import compile_md_to_html
 
 def validate_date(date_str: str) -> str:
     try:
@@ -10,6 +11,93 @@ def validate_date(date_str: str) -> str:
         return date_str
     except ValueError:
         raise argparse.ArgumentTypeError(f"올바르지 않은 날짜 형식입니다: '{date_str}'. YYYY-MM-DD 형식을 사용하세요.")
+
+def run_workflow(
+    date_str: str,
+    base_output_dir: str,
+    file_format: str = "md",
+    no_summary: bool = False,
+    summarize_only: bool = False,
+    logger=print
+) -> str | None:
+    """
+    Runs the crawler and compiler workflow.
+    Returns the path to the HTML summary if generated, or None.
+    """
+    # 날짜별 개별 폴더 경로 설정 (예: ./news_docs/2026-06-18)
+    target_dir = os.path.join(base_output_dir, date_str)
+    
+    if summarize_only:
+        logger(f"[*] 기존 md 파일들을 사용하여 HTML 요약 리포트를 생성합니다.")
+        logger(f"    - 대상 날짜: {date_str}")
+        logger(f"    - 대상 폴더: {target_dir}")
+        logger("=" * 60)
+        saved_html = compile_md_to_html(target_dir, date_str)
+        if saved_html:
+            logger(f"[+] HTML 요약 리포트 생성 완료: {saved_html}")
+        else:
+            logger(f"[!] HTML 요약 리포트 생성 실패")
+        return saved_html
+        
+    logger(f"[*] KSIA 데일리 뉴스 추출을 시작합니다.")
+    logger(f"    - 대상 날짜: {date_str}")
+    logger(f"    - 저장 폴더: {target_dir}")
+    logger(f"    - 저장 포맷: {file_format}")
+    logger("=" * 60)
+    
+    logger(f"[*] 뉴스 링크 추출 중...")
+    news_items = fetch_news_links(date_str)
+    
+    if not news_items:
+        logger(f"[!] {date_str} 날짜의 뉴스 기사를 찾지 못했습니다.")
+        logger("    (주말/공휴일이거나 오늘 날짜의 뉴스가 아직 등록되지 않았을 수 있습니다.)")
+        return None
+        
+    total = len(news_items)
+    logger(f"[+] {total}개의 뉴스 기사 링크를 찾았습니다.")
+    logger("-" * 60)
+    
+    success_count = 0
+    for idx, item in enumerate(news_items, 1):
+        title = item["title"]
+        url = item["url"]
+        
+        logger(f"[{idx}/{total}] 기사 크롤링 중: {title[:40]}...")
+        content = extract_article_content(url)
+        
+        if content.startswith("Error:"):
+            logger(f"    [!] 크롤링 실패: {content}")
+            continue
+            
+        logger(f"    [+] 본문 추출 성공 (길이: {len(content)}자). 파일 저장 중...")
+        saved_path = save_to_doc(
+            title=title,
+            content=content,
+            date=date_str,
+            url=url,
+            output_dir=target_dir,
+            file_format=file_format
+        )
+        logger(f"    [+] 저장 완료: {saved_path}")
+        success_count += 1
+        logger("-" * 60)
+        
+    logger(f"[*] 크롤링 작업 완료.")
+    logger(f"    - 성공: {success_count}/{total}개 기사")
+    logger(f"    - 저장 폴더: {target_dir}")
+    
+    saved_html = None
+    # md 포맷일 경우 자동으로 HTML 요약 리포트 컴파일 진행
+    if file_format == "md" and not no_summary and success_count > 0:
+        logger("=" * 60)
+        logger(f"[*] md 파일들을 취합하여 하나의 HTML 요약 리포트를 생성합니다...")
+        saved_html = compile_md_to_html(target_dir, date_str)
+        if saved_html:
+            logger(f"[+] HTML 요약 리포트 생성 완료: {saved_html}")
+        else:
+            logger(f"[!] HTML 요약 리포트 생성 실패")
+            
+    return saved_html
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -35,84 +123,33 @@ def main() -> None:
     parser.add_argument(
         "--no-summary",
         action="store_true",
-        help="docx 포맷일 때 하나의 HTML 요약 리포트 생성을 건너뜁니다."
+        help="md 포맷일 때 하나의 HTML 요약 리포트 생성을 건너뜁니다."
     )
     parser.add_argument(
         "--summarize-only",
         action="store_true",
-        help="크롤링을 실행하지 않고, 출력 폴더 내 기존 docx 파일들로 HTML 요약 리포트만 생성합니다."
+        help="크롤링을 실행하지 않고, 출력 폴더 내 기존 md 파일들로 HTML 요약 리포트만 생성합니다."
+    )
+    parser.add_argument(
+        "--open",
+        action="store_true",
+        help="수집 완료 후 요약 HTML 리포트를 브라우저에 자동으로 엽니다."
     )
     
     args = parser.parse_args()
     
-    if args.summarize_only:
-        print(f"[*] 기존 docx 파일들을 사용하여 HTML 요약 리포트를 생성합니다.")
-        print(f"    - 대상 날짜: {args.date}")
-        print(f"    - 대상 폴더: {args.output_dir}")
-        print("=" * 60)
-        saved_html = compile_docx_to_html(args.output_dir, args.date)
-        if saved_html:
-            print(f"[+] HTML 요약 리포트 생성 완료: {saved_html}")
-        else:
-            print(f"[!] HTML 요약 리포트 생성 실패")
-        sys.exit(0)
-        
-    print(f"[*] KSIA 데일리 뉴스 추출을 시작합니다.")
-    print(f"    - 대상 날짜: {args.date}")
-    print(f"    - 저장 폴더: {args.output_dir}")
-    print(f"    - 저장 포맷: {args.format}")
-    print("=" * 60)
+    saved_html = run_workflow(
+        date_str=args.date,
+        base_output_dir=args.output_dir,
+        file_format=args.format,
+        no_summary=args.no_summary,
+        summarize_only=args.summarize_only,
+        logger=print
+    )
     
-    print(f"[*] 뉴스 링크 추출 중...")
-    news_items = fetch_news_links(args.date)
-    
-    if not news_items:
-        print(f"[!] {args.date} 날짜의 뉴스 기사를 찾지 못했습니다.")
-        print("    (주말/공휴일이거나 오늘 날짜의 뉴스가 아직 등록되지 않았을 수 있습니다.)")
-        sys.exit(0)
-        
-    total = len(news_items)
-    print(f"[+] {total}개의 뉴스 기사 링크를 찾았습니다.")
-    print("-" * 60)
-    
-    success_count = 0
-    for idx, item in enumerate(news_items, 1):
-        title = item["title"]
-        url = item["url"]
-        
-        print(f"[{idx}/{total}] 기사 크롤링 중: {title[:40]}...")
-        content = extract_article_content(url)
-        
-        if content.startswith("Error:"):
-            print(f"    [!] 크롤링 실패: {content}")
-            continue
-            
-        print(f"    [+] 본문 추출 성공 (길이: {len(content)}자). 파일 저장 중...")
-        saved_path = save_to_doc(
-            title=title,
-            content=content,
-            date=args.date,
-            url=url,
-            output_dir=args.output_dir,
-            file_format=args.format
-        )
-        print(f"    [+] 저장 완료: {saved_path}")
-        success_count += 1
-        print("-" * 60)
-        
-    print(f"[*] 크롤링 작업 완료.")
-    print(f"    - 성공: {success_count}/{total}개 기사")
-    print(f"    - 저장 폴더: {args.output_dir}")
-    
-    # docx 포맷일 경우 자동으로 HTML 요약 리포트 컴파일 진행
-    if args.format == "docx" and not args.no_summary and success_count > 0:
-        print("=" * 60)
-        print(f"[*] docx 파일들을 취합하여 하나의 HTML 요약 리포트를 생성합니다...")
-        saved_html = compile_docx_to_html(args.output_dir, args.date)
-        if saved_html:
-            print(f"[+] HTML 요약 리포트 생성 완료: {saved_html}")
-        else:
-            print(f"[!] HTML 요약 리포트 생성 실패")
+    if args.open and saved_html and os.path.exists(saved_html):
+        import webbrowser
+        webbrowser.open(os.path.abspath(saved_html))
 
 if __name__ == "__main__":
     main()

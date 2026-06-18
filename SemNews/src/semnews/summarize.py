@@ -339,13 +339,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <script>
         // Back to top button control
         const btnBackToTop = document.getElementById("btnBackToTop");
-        window.addEventListener("scroll", () => {
+        window.addEventListener("scroll", () => {{
             if (window.scrollY > 300) {{
                 btnBackToTop.classList.add("visible");
             }} else {{
                 btnBackToTop.classList.remove("visible");
             }}
-        });
+        }});
         btnBackToTop.addEventListener("click", () => {{
             window.scrollTo({{ top: 0, behavior: "smooth" }});
         }});
@@ -354,42 +354,38 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </html>
 """
 
-def parse_docx_file(filepath: str) -> dict:
+def parse_markdown_file(filepath: str) -> dict:
     """
-    Parses our generated .docx news file and extracts content and metadata.
+    Parses our generated .md news file and extracts content and metadata.
     """
-    import docx
-    
-    doc = docx.Document(filepath)
+    with open(filepath, "r", encoding="utf-8") as f:
+        content_text = f.read()
+        
     title = ""
     date = ""
     url = ""
     paragraphs = []
     
-    # Extract non-empty paragraphs
-    text_paras = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
-    
-    if len(text_paras) >= 1:
-        title = text_paras[0]
+    # Title is the first line starting with #
+    title_match = re.search(r"^#\s+(.+)$", content_text, re.MULTILINE)
+    if title_match:
+        title = title_match.group(1).strip()
         
-    if len(text_paras) >= 2:
-        meta_text = text_paras[1]
+    # Date match
+    date_match = re.search(r"-\s+\*\*날짜\*\*:\s*([\d-]+)", content_text)
+    if date_match:
+        date = date_match.group(1).strip()
         
-        # Match date '날짜: YYYY-MM-DD'
-        date_match = re.search(r'날짜:\s*([\d-]+)', meta_text)
-        if date_match:
-            date = date_match.group(1)
-            
-        # Match source URL '출처 URL: ...'
-        url_match = re.search(r'출처 URL:\s*(https?://[^\s]+)', meta_text)
-        if url_match:
-            url = url_match.group(1)
-            
-    # The rest are article content paragraphs (skipping divider line)
-    for p_text in text_paras[2:]:
-        if p_text.startswith("==") or p_text.startswith("날짜:") or p_text.startswith("출처 URL:"):
-            continue
-        paragraphs.append(p_text)
+    # URL match
+    url_match = re.search(r"-\s+\*\*출처 URL\*\*:\s*\[([^\]]+)\]", content_text)
+    if url_match:
+        url = url_match.group(1).strip()
+        
+    # Extract paragraph content: look for everything after '---'
+    parts = content_text.split("---", 1)
+    if len(parts) > 1:
+        body = parts[1].strip()
+        paragraphs = [p.strip() for p in re.split(r'\n\s*\n', body) if p.strip()]
         
     return {
         "title": title,
@@ -454,23 +450,23 @@ def generate_html_summary(articles: list[dict], date: str, output_path: str) -> 
         
     return output_path
 
-def compile_docx_to_html(input_dir: str, target_date: str, output_file: str = None) -> str:
+def compile_md_to_html(input_dir: str, target_date: str, output_file: str = None) -> str:
     """
-    Finds all docx files for the target date, parses them, and compiles them into a single HTML file.
+    Finds all md files for the target date, parses them, and compiles them into a single HTML file.
     """
-    # Find matching .docx files
-    pattern = os.path.join(input_dir, f"{target_date}_*.docx")
+    # Find matching .md files
+    pattern = os.path.join(input_dir, f"{target_date}_*.md")
     files = glob.glob(pattern)
     files.sort()
     
     if not files:
-        print(f"[!] {target_date} 날짜에 매칭되는 .docx 파일을 {input_dir} 에서 찾지 못했습니다.")
+        print(f"[!] {target_date} 날짜에 매칭되는 .md 파일을 {input_dir} 에서 찾지 못했습니다.")
         return None
         
     articles = []
     for f in files:
         try:
-            art = parse_docx_file(f)
+            art = parse_markdown_file(f)
             if art["title"]:
                 articles.append(art)
         except Exception as e:

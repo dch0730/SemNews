@@ -44,29 +44,28 @@ def test_save_to_doc(tmp_path):
         assert "두 번째 문단입니다." in text
 
 def test_summarize(tmp_path):
-    from semnews.summarize import parse_docx_file, generate_html_summary, compile_docx_to_html
+    from semnews.summarize import parse_markdown_file, generate_html_summary, compile_md_to_html
     
     title = "반도체 혁신 뉴스"
     content = "첫 번째 문단입니다.\n\n두 번째 문단입니다."
     date = "2026-06-17"
     url = "https://example.com/news/1"
     
-    saved_file = save_to_doc(title, content, date, url, str(tmp_path), "docx")
+    saved_file = save_to_doc(title, content, date, url, str(tmp_path), "md")
     
-    # If python-docx is installed and wrote a docx file
-    if saved_file.endswith(".docx"):
-        art = parse_docx_file(saved_file)
-        assert art["title"] == title
-        assert art["date"] == date
-        assert art["url"] == url
-        assert "첫 번째 문단입니다." in art["content_paragraphs"]
-        
-        # Test HTML compilation
-        html_file = os.path.join(tmp_path, "summary.html")
-        saved_html = compile_docx_to_html(str(tmp_path), date, html_file)
-        assert saved_html is not None
-        assert os.path.exists(saved_html)
-        with open(saved_html, "r", encoding="utf-8") as f:
-            html_text = f.read()
-            assert title in html_text
-            assert "KSIA 데일리 반도체 뉴스 브리핑" in html_text
+    assert saved_file.endswith(".md")
+    art = parse_markdown_file(saved_file)
+    assert art["title"] == title
+    assert art["date"] == date
+    assert art["url"] == url
+    assert "첫 번째 문단입니다." in art["content_paragraphs"]
+    
+    # Test HTML compilation
+    html_file = os.path.join(tmp_path, "summary.html")
+    saved_html = compile_md_to_html(str(tmp_path), date, html_file)
+    assert saved_html is not None
+    assert os.path.exists(saved_html)
+    with open(saved_html, "r", encoding="utf-8") as f:
+        html_text = f.read()
+        assert title in html_text
+        assert "KSIA 데일리 반도체 뉴스 브리핑" in html_text
