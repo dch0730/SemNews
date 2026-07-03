@@ -280,18 +280,22 @@ class SemNewsGUI:
         
         try:
             workspace_path = os.path.abspath(".")
-            pythonw_path = os.path.abspath(os.path.join("env", "Scripts", "pythonw.exe"))
-            main_py_path = os.path.abspath(os.path.join("SemNews", "src", "semnews", "__main__.py"))
-            
-            if not os.path.exists(pythonw_path):
-                pythonw_path = sys.executable.replace("python.exe", "pythonw.exe")
-                
             os.makedirs("review", exist_ok=True)
             bat_path = os.path.abspath(os.path.join("review", "run_scraper.bat"))
             
-            # Write launcher bat script
-            bat_content = f'@echo off\ncd /d "{workspace_path}"\nstart "" "{pythonw_path}" "{main_py_path}" --open\n'
-            with open(bat_path, "w", encoding="utf-8") as f:
+            is_frozen = getattr(sys, 'frozen', False)
+            if is_frozen:
+                exe_path = sys.executable
+                bat_content = f'@echo off\ncd /d "{workspace_path}"\nstart "" "{exe_path}" --open\n'
+            else:
+                pythonw_path = os.path.abspath(os.path.join("env", "Scripts", "pythonw.exe"))
+                if not os.path.exists(pythonw_path):
+                    pythonw_path = sys.executable.replace("python.exe", "pythonw.exe")
+                main_py_path = os.path.abspath(os.path.join("SemNews", "src", "semnews", "__main__.py"))
+                bat_content = f'@echo off\ncd /d "{workspace_path}"\nstart "" "{pythonw_path}" "{main_py_path}" --open\n'
+                
+            # Windows CMD에서 한글 경로를 정상적으로 읽기 위해 ANSI(mbcs) 인코딩 사용
+            with open(bat_path, "w", encoding="mbcs") as f:
                 f.write(bat_content)
                 
             cmd_create = f'schtasks /create /tn "{task_name}" /tr "\"{bat_path}\"" /sc daily /st {st_time} /f'
