@@ -89,6 +89,22 @@ def extract_article_content(url: str) -> tuple[str, str | None]:
     """
     Fetches the URL and extracts clean article text.
     """
+    def _is_valid_text(t: str, min_len: int) -> bool:
+        if len(t) < min_len:
+            return False
+        
+        # 불필요한 언론사 푸터/저작권 텍스트 필터링
+        boilerplates = [
+            "무단전재", "무단 전재", "재배포 금지", "재배포금지", "무단 복제",
+            "Copyright", "All Rights Reserved", "청소년보호책임자", 
+            "한국온라인신문협회", "인터넷신문윤리위원회", "발행인·편집인", 
+            "발행인/편집인", "대표 :", "기사제보 및 보도자료", "제보전화 :"
+        ]
+        for kw in boilerplates:
+            if kw in t:
+                return False
+        return True
+
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
@@ -153,32 +169,67 @@ def extract_article_content(url: str) -> tuple[str, str | None]:
     for tag in soup(["script", "style", "iframe", "header", "footer", "nav", "aside", "form"]):
         tag.decompose()
         
+    # Strip image captions and descriptions to keep text clean
+    caption_selectors = [
+        "figcaption",
+        ".img_desc", 
+        ".img_info", 
+        ".caption", 
+        ".image-caption", 
+        ".end_photo_org",
+        ".desc_thumb"
+    ]
+    for sel in caption_selectors:
+        for tag in soup.select(sel):
+            tag.decompose()
+        
     if article_body:
-        # Extract paragraph-like structures
+        summary_blocks = []
+        
+        # 강조/요약 문단(리드문) 별도 추출 및 마크다운 포맷팅
+        summary_selectors = [
+            ".media_end_summary", ".article_summary", ".summary", "strong.summary"
+        ]
+        for sel in summary_selectors:
+            for tag in article_body.select(sel):
+                for br in tag.find_all("br"):
+                    br.replace_with("\n")
+                text = tag.get_text().strip()
+                lines = []
+                for line in text.split('\n'):
+                    cl = re.sub(r'[ \t]+', ' ', line).strip()
+                    if cl:
+                        lines.append(f"> {cl}")
+                if lines:
+                    formatted_summary = "> **[기사 핵심 요약]**\n" + "\n".join(lines) + "\n"
+                    if formatted_summary not in summary_blocks:
+                        summary_blocks.append(formatted_summary)
+                tag.decompose()
+                
+        # 완벽한 텍스트 추출을 위해 블록 레벨 태그 전후로 줄바꿈 삽입
+        for br in article_body.find_all("br"):
+            br.replace_with("\n")
+        for block_tag in article_body.find_all(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li"]):
+            block_tag.insert_before("\n")
+            block_tag.insert_after("\n")
+            
         paragraphs = []
-        for child in article_body.descendants:
-            if child.name in ["p", "div"] and child.parent == article_body:
-                text = child.get_text().strip()
-                text = re.sub(r'\s+', ' ', text)
-                if len(text) > 15 and text not in paragraphs:
-                    paragraphs.append(text)
+        raw_text = article_body.get_text()
+        for line in raw_text.split('\n'):
+            line = re.sub(r'\s+', ' ', line).strip()
+            if _is_valid_text(line, 15) and line not in paragraphs:
+                paragraphs.append(line)
                     
-        if paragraphs:
-            return "\n\n".join(paragraphs), main_img_url
-        else:
-            # Fallback text extraction
-            text_lines = []
-            for item in article_body.stripped_strings:
-                if len(item) > 15:
-                    text_lines.append(item)
-            return "\n\n".join(text_lines), main_img_url
+        final_blocks = summary_blocks + paragraphs
+        if final_blocks:
+            return "\n\n".join(final_blocks), main_img_url
             
     # Universal fallback: gather all p tags
     paragraphs = []
     for p in soup.find_all("p"):
         text = p.get_text().strip()
         text = re.sub(r'\s+', ' ', text)
-        if len(text) > 20:
+        if _is_valid_text(text, 20):
             paragraphs.append(text)
             
     if paragraphs:
@@ -189,7 +240,7 @@ def extract_article_content(url: str) -> tuple[str, str | None]:
     if body:
         text_lines = []
         for line in body.stripped_strings:
-            if len(line) > 25:
+            if _is_valid_text(line, 25):
                 text_lines.append(line)
         return "\n\n".join(text_lines), main_img_url
         

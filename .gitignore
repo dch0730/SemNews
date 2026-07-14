@@ -51,3 +51,6 @@ review/
 
 #key
 config.json
+
+#commit_message
+commit_message.txt
