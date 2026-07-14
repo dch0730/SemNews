@@ -85,14 +85,34 @@ class SemNewsGUI:
             try:
                 with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                     data = json.load(f)
+                    
+                    encrypted_key = data.get("gemini_api_key", "")
+                    if encrypted_key:
+                        from semnews.security import decrypt_api_key
+                        decrypted_key = decrypt_api_key(encrypted_key)
+                        data["gemini_api_key"] = decrypted_key
+                        
+                        # 마이그레이션: 기존 평문 키(AIzaSy...)가 그대로 노출되어 있던 경우
+                        # 파일에 암호화하여 다시 저장합니다.
+                        if decrypted_key == encrypted_key and decrypted_key.startswith("AIzaSy"):
+                            self.config.update(data)
+                            self._save_config()
+                            return
+                            
                     self.config.update(data)
             except Exception:
                 pass
 
     def _save_config(self):
         try:
+            config_to_save = self.config.copy()
+            raw_key = config_to_save.get("gemini_api_key", "")
+            if raw_key:
+                from semnews.security import encrypt_api_key
+                config_to_save["gemini_api_key"] = encrypt_api_key(raw_key)
+                
             with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-                json.dump(self.config, f, indent=4)
+                json.dump(config_to_save, f, indent=4)
         except Exception:
             pass
 

@@ -1,7 +1,7 @@
-feat/fix: 설정 UI 모던화 및 구글 AI SDK 최신화, 버그 해결
+feat/security: Windows DPAPI 활용한 API Key 보안 저장 아키텍처 도입 및 마이그레이션 적용
 
-- [feat] 설정 버튼 텍스트를 Material Design 아이콘(Base64) 및 캔버스 기반 알림 배지로 교체
-- [refactor] 지원 종료된 `google.generativeai`를 최신 `google.genai` 패키지로 전면 마이그레이션 (`ai_utils.py`, `pyproject.toml`)
-- [feat] HTML 요약 리포트에 표시되는 모델명을 동적 버전명(`Gemini Flash (2.x/3.x)`)으로 변경
-- [fix] `gui.py` 예외 처리부(try-except)의 람다(lambda) 클로저 스코프 문제로 인한 `NameError` 런타임 에러 완전 해결
-- [fix] 설정 뱃지 주변의 사각형 스타일 렌더링(TFrame) 매칭 오류 수정
+- [feat] ctypes를 통해 Windows crypt32.dll의 DPAPI(CryptProtectData/CryptUnprotectData)를 직접 호출하는 암복호화 도구 구현 (security.py)
+- [feat] GUI 실행 시 기존 평문 API 키를 자동 감지하여 암호화 포맷으로 업그레이드하는 자동 마이그레이션 기능 구현 (gui.py)
+- [feat] 설정 저장 시점에만 암호화를 적용하고, 메모리 내에서는 평문 데이터 상태를 유지하도록 _save_config 및 _load_config 개선 (gui.py)
+- [fix] 백엔드 모듈이 API 키를 읽을 때도 DPAPI 복호화를 거쳐 동작하도록 수집 및 요약기 로직 연동 (ai_utils.py)
+- [docs] CHANGELOG.md에 개발 이력 업데이트 반영

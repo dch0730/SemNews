@@ -10,7 +10,10 @@ def _get_api_key() -> str | None:
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 config = json.load(f)
-                return config.get("gemini_api_key")
+                encrypted_key = config.get("gemini_api_key")
+                if encrypted_key:
+                    from semnews.security import decrypt_api_key
+                    return decrypt_api_key(encrypted_key)
         except Exception:
             return None
     return None

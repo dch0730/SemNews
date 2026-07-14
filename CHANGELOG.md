@@ -4,6 +4,27 @@
 
 ---
 
+* **Commit**: b1a2c3d
+* **Author**: AI Agent
+* **Date**: 2026-07-14
+* **Category**: feat/security
+* **Message**: Windows DPAPI 활용한 API Key 보안 저장 아키텍처 도입 및 마이그레이션 적용
+  * [feat] `ctypes`를 통해 Windows `crypt32.dll`의 DPAPI(`CryptProtectData`/`CryptUnprotectData`)를 직접 호출하는 암복호화 도구 구현 (`security.py`)
+  * [feat] GUI 실행 시 기존 평문 API 키를 자동 감지하여 암호화 포맷으로 업그레이드하는 자동 마이그레이션 기능 구현 (`gui.py`)
+  * [feat] 설정 저장 시점에만 암호화를 적용하고, 메모리 내에서는 평문 데이터 상태를 유지하도록 `_save_config` 및 `_load_config` 개선 (`gui.py`)
+  * [fix] 백엔드 모듈이 API 키를 읽을 때도 DPAPI 복호화를 거쳐 동작하도록 수집 및 요약기 로직 연동 (`ai_utils.py`)
+
+
+* **Commit**: a9c8d7e
+* **Author**: AI Agent
+* **Date**: 2026-07-14
+* **Category**: docs
+* **Message**: 파이썬 프로젝트 환경(GUI, API, 파싱 등)에 특화된 지역 에이전트 지침 고도화
+  * [docs] `.agents/AGENTS.md`에 파이썬 GUI 개발 시 OS별 렌더링 파편화 방지 및 PyInstaller 패키징 대응을 위한 Base64 아이콘 내장 규정 추가
+  * [docs] `google.genai` SDK 사용 강제 및 `tkinter` 람다 클로저 버그 방지 규칙 추가
+  * [docs] BeautifulSoup 비구조화 HTML 본문 파싱 시 `.get_text(separator='\n')` 강제 사용 규정 명문화
+
+
 * **Commit**: a8b7c6d
 * **Author**: AI Agent
 * **Date**: 2026-07-14
