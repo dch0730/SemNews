@@ -6,17 +6,19 @@ import subprocess
 import re
 from datetime import datetime
 import tkinter as tk
+import json
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from semnews.cli import run_workflow
+
+CONFIG_PATH = os.path.abspath(os.path.join(".", "config.json"))
 
 class SemNewsGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("SemNews - KSIA 반도체 뉴스 수집기")
-        self.root.geometry("700x720")
+        self.root.geometry("600x550")
         self.root.resizable(False, False)
         
-        # Set window icon if exists
         icon_path = os.path.abspath(os.path.join("review", "icon.ico"))
         if os.path.exists(icon_path):
             try:
@@ -24,7 +26,6 @@ class SemNewsGUI:
             except Exception:
                 pass
                 
-        # Set theme colors
         self.bg_color = "#f3f4f6"
         self.card_bg = "#ffffff"
         self.primary_color = "#4f46e5"
@@ -34,130 +35,101 @@ class SemNewsGUI:
         self.saved_html_path = None
         self.is_running = False
         
+        self.config = {
+            "output_dir": "./news_docs",
+            "format": "md",
+            "summary": True,
+            "sched_hour": "08",
+            "sched_minute": "30",
+            "gemini_api_key": ""
+        }
+        self._load_config()
+        
         self._setup_styles()
-        self._create_widgets()
-        self._set_default_values()
+        self._create_main_widgets()
         self._check_existing_scheduler()
+
+    def _load_config(self):
+        if os.path.exists(CONFIG_PATH):
+            try:
+                with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    self.config.update(data)
+            except Exception:
+                pass
+
+    def _save_config(self):
+        try:
+            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                json.dump(self.config, f, indent=4)
+        except Exception:
+            pass
 
     def _setup_styles(self):
         self.style = ttk.Style()
         self.style.theme_use("clam")
         
-        # Configure frames and elements
         self.style.configure("TFrame", background=self.bg_color)
         self.style.configure("Card.TFrame", background=self.card_bg, relief="flat")
-        
         self.style.configure("TLabel", background=self.card_bg, foreground=self.text_color, font=("Malgun Gothic", 10))
         self.style.configure("Header.TLabel", background=self.bg_color, foreground=self.primary_color, font=("Malgun Gothic", 16, "bold"))
         self.style.configure("Sub.TLabel", background=self.bg_color, foreground="#4b5563", font=("Malgun Gothic", 9))
-        
         self.style.configure("TButton", font=("Malgun Gothic", 10, "bold"), borderwidth=0, focuscolor="none")
         self.style.configure("Primary.TButton", background=self.primary_color, foreground="#ffffff")
         self.style.map("Primary.TButton", background=[("active", "#4338ca")])
-        
         self.style.configure("Secondary.TButton", background="#e5e7eb", foreground=self.text_color)
         self.style.map("Secondary.TButton", background=[("active", "#d1d5db")])
+        self.style.configure("Danger.TButton", background="#ef4444", foreground="#ffffff")
+        self.style.map("Danger.TButton", background=[("active", "#dc2626")])
 
-        self.style.configure("TRadiobutton", background=self.card_bg, foreground=self.text_color, font=("Malgun Gothic", 10))
-        self.style.configure("TCheckbutton", background=self.card_bg, foreground=self.text_color, font=("Malgun Gothic", 10))
-
-    def _create_widgets(self):
+    def _create_main_widgets(self):
         # Header Area
         header_frame = ttk.Frame(self.root, padding="20 15 20 5")
         header_frame.pack(fill=tk.X)
         
-        lbl_title = ttk.Label(header_frame, text="KSIA 데일리 반도체 뉴스 수집 대시보드", style="Header.TLabel")
-        lbl_title.pack(anchor=tk.W)
-        lbl_subtitle = ttk.Label(header_frame, text="수집할 날짜와 조건을 설정하고 뉴스 크롤링을 시작하세요.", style="Sub.TLabel")
+        title_frame = ttk.Frame(header_frame)
+        title_frame.pack(fill=tk.X)
+        
+        lbl_title = ttk.Label(title_frame, text="KSIA 뉴스 대시보드", style="Header.TLabel")
+        lbl_title.pack(side=tk.LEFT)
+        
+        self.btn_settings = ttk.Button(title_frame, text=self._get_settings_btn_text(), style="Secondary.TButton", command=self._open_settings_popup)
+        self.btn_settings.pack(side=tk.RIGHT)
+        
+        lbl_subtitle = ttk.Label(header_frame, text="수집할 날짜를 선택하고 뉴스 크롤링을 시작하세요.", style="Sub.TLabel")
         lbl_subtitle.pack(anchor=tk.W, pady=(2, 0))
         
-        # Main Settings Card (Frame)
+        # Main Settings Card
         main_card = ttk.Frame(self.root, padding=20, style="Card.TFrame")
         main_card.pack(fill=tk.X, padx=20, pady=10)
         
-        # 1. Date Selection Row
         lbl_date = ttk.Label(main_card, text="수집 대상 날짜 :")
         lbl_date.grid(row=0, column=0, sticky=tk.W, pady=8)
         
         date_select_frame = ttk.Frame(main_card, style="Card.TFrame")
-        date_select_frame.grid(row=0, column=1, columnspan=2, sticky=tk.W, pady=8)
+        date_select_frame.grid(row=0, column=1, sticky=tk.W, pady=8, padx=10)
         
-        # Years combobox
-        current_year = datetime.today().year
+        today = datetime.today()
+        current_year = today.year
         self.cb_year = ttk.Combobox(date_select_frame, values=[str(y) for y in range(current_year - 2, current_year + 1)], width=6, state="readonly")
+        self.cb_year.set(str(today.year))
         self.cb_year.pack(side=tk.LEFT, padx=(0, 3))
         ttk.Label(date_select_frame, text="년").pack(side=tk.LEFT, padx=(0, 6))
         
-        # Months combobox
         self.cb_month = ttk.Combobox(date_select_frame, values=[f"{m:02d}" for m in range(1, 13)], width=4, state="readonly")
+        self.cb_month.set(f"{today.month:02d}")
         self.cb_month.pack(side=tk.LEFT, padx=(0, 3))
         ttk.Label(date_select_frame, text="월").pack(side=tk.LEFT, padx=(0, 6))
         
-        # Days combobox
         self.cb_day = ttk.Combobox(date_select_frame, values=[f"{d:02d}" for d in range(1, 32)], width=4, state="readonly")
+        self.cb_day.set(f"{today.day:02d}")
         self.cb_day.pack(side=tk.LEFT, padx=(0, 3))
         ttk.Label(date_select_frame, text="일").pack(side=tk.LEFT, padx=(0, 15))
         
-        # Past report open button next to the day combos
-        btn_open_past = ttk.Button(date_select_frame, text="선택 리포트 열기 📂", style="Secondary.TButton", width=16, command=self._open_selected_date_report)
+        btn_open_past = ttk.Button(date_select_frame, text="선택 리포트 열기 📂", style="Secondary.TButton", command=self._open_selected_date_report)
         btn_open_past.pack(side=tk.LEFT)
         
-        # 2. Output Directory Row
-        lbl_dir = ttk.Label(main_card, text="저장 대상 폴더 :")
-        lbl_dir.grid(row=1, column=0, sticky=tk.W, pady=8)
-        
-        self.ent_dir = ttk.Entry(main_card, width=42, font=("Malgun Gothic", 9))
-        self.ent_dir.grid(row=1, column=1, sticky=tk.W, pady=8, padx=(0, 10))
-        
-        btn_browse = ttk.Button(main_card, text="폴더 선택", style="Secondary.TButton", command=self._browse_directory)
-        btn_browse.grid(row=1, column=2, sticky=tk.W, pady=8)
-        
-        # 3. Format Selection Row
-        lbl_format = ttk.Label(main_card, text="개별 저장 포맷 :")
-        lbl_format.grid(row=2, column=0, sticky=tk.W, pady=8)
-        
-        self.format_var = tk.StringVar(value="md")
-        format_frame = ttk.Frame(main_card, style="Card.TFrame")
-        format_frame.grid(row=2, column=1, columnspan=2, sticky=tk.W, pady=8)
-        
-        ttk.Radiobutton(format_frame, text="Markdown (.md)", value="md", variable=self.format_var, command=self._toggle_summary_checkbox).pack(side=tk.LEFT, padx=(0, 15))
-        ttk.Radiobutton(format_frame, text="Plain Text (.txt)", value="txt", variable=self.format_var, command=self._toggle_summary_checkbox).pack(side=tk.LEFT, padx=(0, 15))
-        ttk.Radiobutton(format_frame, text="Word Document (.docx)", value="docx", variable=self.format_var, command=self._toggle_summary_checkbox).pack(side=tk.LEFT)
-        
-        # 4. Generate HTML Option Row
-        lbl_summary = ttk.Label(main_card, text="HTML 요약 보고서 :")
-        lbl_summary.grid(row=3, column=0, sticky=tk.W, pady=8)
-        
-        self.summary_var = tk.BooleanVar(value=True)
-        self.chk_summary = ttk.Checkbutton(main_card, text="수집 후 하나의 HTML 요약 리포트 자동 생성", variable=self.summary_var)
-        self.chk_summary.grid(row=3, column=1, columnspan=2, sticky=tk.W, pady=8)
-        
-        # Scheduler Settings Card (Frame)
-        sched_card = ttk.Frame(self.root, padding="20 12 20 12", style="Card.TFrame")
-        sched_card.pack(fill=tk.X, padx=20, pady=5)
-        
-        lbl_sched_title = ttk.Label(sched_card, text="아침 자동 실행 스케줄러 설정 (윈도우 작업 스케줄러 연동)", font=("Malgun Gothic", 9, "bold"))
-        lbl_sched_title.grid(row=0, column=0, columnspan=3, sticky=tk.W, pady=(0, 5))
-        
-        self.scheduler_active_var = tk.BooleanVar(value=False)
-        self.chk_sched = ttk.Checkbutton(sched_card, text="매일 아침 자동 실행 활성화", variable=self.scheduler_active_var, command=self._toggle_scheduler_widgets)
-        self.chk_sched.grid(row=1, column=0, sticky=tk.W, pady=5)
-        
-        sched_time_frame = ttk.Frame(sched_card, style="Card.TFrame")
-        sched_time_frame.grid(row=1, column=1, sticky=tk.W, pady=5, padx=10)
-        
-        self.cb_sched_hour = ttk.Combobox(sched_time_frame, values=[f"{h:02d}" for h in range(24)], width=3, state="readonly")
-        self.cb_sched_hour.pack(side=tk.LEFT, padx=(0, 2))
-        ttk.Label(sched_time_frame, text="시").pack(side=tk.LEFT, padx=(0, 5))
-        
-        self.cb_sched_minute = ttk.Combobox(sched_time_frame, values=[f"{m:02d}" for m in range(0, 60, 5)], width=3, state="readonly")
-        self.cb_sched_minute.pack(side=tk.LEFT, padx=(0, 2))
-        ttk.Label(sched_time_frame, text="분").pack(side=tk.LEFT)
-        
-        self.btn_sched_save = ttk.Button(sched_card, text="스케줄 저장/취소 💾", style="Secondary.TButton", width=16, command=self._apply_scheduler_settings)
-        self.btn_sched_save.grid(row=1, column=2, sticky=tk.W, pady=5, padx=(10, 0))
-        
-        # 5. Buttons Row (Action panel)
+        # Buttons Row
         btn_frame = ttk.Frame(self.root, padding="20 5 20 5")
         btn_frame.pack(fill=tk.X)
         
@@ -168,50 +140,175 @@ class SemNewsGUI:
         self.btn_open.pack(side=tk.LEFT)
         self.btn_open.configure(state=tk.DISABLED)
         
-        # Console Log Panel
+        # Log Area
         log_frame = ttk.Frame(self.root, padding="20 10 20 20")
         log_frame.pack(fill=tk.BOTH, expand=True)
         
         lbl_log = ttk.Label(log_frame, text="수집 진행 로그", background=self.bg_color, font=("Malgun Gothic", 9, "bold"))
         lbl_log.pack(anchor=tk.W, pady=(0, 5))
         
-        self.txt_log = scrolledtext.ScrolledText(log_frame, height=9, font=("Consolas", 9), bg="#1e1e24", fg="#f8f8f2", insertbackground="white")
+        self.txt_log = scrolledtext.ScrolledText(log_frame, height=12, font=("Consolas", 9), bg="#1e1e24", fg="#f8f8f2", insertbackground="white")
         self.txt_log.pack(fill=tk.BOTH, expand=True)
         
-        # Initial Log Messages
         self.write_log("[*] 가상환경 파이썬 패키지 로딩 완료.")
         self.write_log("[*] 옵션을 선택한 후 [뉴스 수집 시작]을 클릭하세요.")
 
-    def _set_default_values(self):
-        today = datetime.today()
-        self.cb_year.set(str(today.year))
-        self.cb_month.set(f"{today.month:02d}")
-        self.cb_day.set(f"{today.day:02d}")
-        self.ent_dir.insert(0, "./news_docs")
+    def _get_settings_btn_text(self):
+        has_key = bool(self.config.get("gemini_api_key"))
+        status = "연동됨" if has_key else "미연동"
+        return f"⚙️ 설정 (API {status})"
+
+    def _open_settings_popup(self):
+        popup = tk.Toplevel(self.root)
+        popup.title("환경 설정")
+        popup.geometry("550x450")
+        popup.resizable(False, False)
+        popup.configure(bg=self.bg_color)
         
-        self.cb_sched_hour.set("08")
-        self.cb_sched_minute.set("30")
+        popup.transient(self.root)
+        popup.grab_set()
+        
+        notebook = ttk.Notebook(popup)
+        notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        # --- TAB 1: General ---
+        tab_general = ttk.Frame(notebook, style="Card.TFrame", padding=15)
+        notebook.add(tab_general, text="일반 설정")
+        
+        # 1. Output Directory
+        ttk.Label(tab_general, text="저장 대상 폴더:").grid(row=0, column=0, sticky=tk.W, pady=10)
+        ent_dir = ttk.Entry(tab_general, width=40)
+        ent_dir.insert(0, self.config["output_dir"])
+        ent_dir.grid(row=0, column=1, sticky=tk.W, padx=10)
+        def browse_dir():
+            d = filedialog.askdirectory(parent=popup, initialdir="./")
+            if d:
+                ent_dir.delete(0, tk.END)
+                ent_dir.insert(0, d)
+        ttk.Button(tab_general, text="폴더 선택", style="Secondary.TButton", command=browse_dir).grid(row=0, column=2)
+        
+        # 2. Format
+        ttk.Label(tab_general, text="개별 저장 포맷:").grid(row=1, column=0, sticky=tk.W, pady=10)
+        format_var = tk.StringVar(value=self.config["format"])
+        frm_fmt = ttk.Frame(tab_general, style="Card.TFrame")
+        frm_fmt.grid(row=1, column=1, columnspan=2, sticky=tk.W, padx=10)
+        ttk.Radiobutton(frm_fmt, text=".md", value="md", variable=format_var).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Radiobutton(frm_fmt, text=".txt", value="txt", variable=format_var).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Radiobutton(frm_fmt, text=".docx", value="docx", variable=format_var).pack(side=tk.LEFT)
+        
+        # 3. HTML Summary
+        ttk.Label(tab_general, text="HTML 요약:").grid(row=2, column=0, sticky=tk.W, pady=10)
+        summary_var = tk.BooleanVar(value=self.config["summary"])
+        ttk.Checkbutton(tab_general, text="수집 후 하나의 HTML 요약 리포트 자동 생성", variable=summary_var).grid(row=2, column=1, columnspan=2, sticky=tk.W, padx=10)
+        
+        # 4. Scheduler
+        ttk.Label(tab_general, text="아침 자동 실행:").grid(row=3, column=0, sticky=tk.W, pady=10)
+        
+        self.scheduler_active_var = tk.BooleanVar(value=False)
+        self._check_existing_scheduler() # Check real status
+        
+        frm_sched = ttk.Frame(tab_general, style="Card.TFrame")
+        frm_sched.grid(row=3, column=1, columnspan=2, sticky=tk.W, padx=10)
+        
+        chk_sched = ttk.Checkbutton(frm_sched, text="활성화", variable=self.scheduler_active_var)
+        chk_sched.pack(side=tk.LEFT, padx=(0, 10))
+        
+        cb_sched_hour = ttk.Combobox(frm_sched, values=[f"{h:02d}" for h in range(24)], width=3, state="readonly")
+        cb_sched_hour.set(self.config["sched_hour"])
+        cb_sched_hour.pack(side=tk.LEFT)
+        ttk.Label(frm_sched, text="시").pack(side=tk.LEFT, padx=(2, 10))
+        
+        cb_sched_minute = ttk.Combobox(frm_sched, values=[f"{m:02d}" for m in range(0, 60, 5)], width=3, state="readonly")
+        cb_sched_minute.set(self.config["sched_minute"])
+        cb_sched_minute.pack(side=tk.LEFT)
+        ttk.Label(frm_sched, text="분").pack(side=tk.LEFT, padx=(2, 10))
+        
+        def apply_sched():
+            self.config["sched_hour"] = cb_sched_hour.get()
+            self.config["sched_minute"] = cb_sched_minute.get()
+            self._save_config()
+            self._apply_scheduler_settings(popup)
+            
+        ttk.Button(frm_sched, text="스케줄 적용", style="Secondary.TButton", command=apply_sched).pack(side=tk.LEFT, padx=10)
+        
+        def save_general():
+            self.config["output_dir"] = ent_dir.get().strip()
+            self.config["format"] = format_var.get()
+            self.config["summary"] = summary_var.get()
+            self.config["sched_hour"] = cb_sched_hour.get()
+            self.config["sched_minute"] = cb_sched_minute.get()
+            self._save_config()
+            messagebox.showinfo("성공", "일반 설정이 저장되었습니다.", parent=popup)
 
-    def _browse_directory(self):
-        selected_dir = filedialog.askdirectory(initialdir="./")
-        if selected_dir:
-            self.ent_dir.delete(0, tk.END)
-            self.ent_dir.insert(0, selected_dir)
+        ttk.Button(tab_general, text="설정 저장", style="Primary.TButton", command=save_general).grid(row=4, column=1, pady=20, sticky=tk.W, padx=10)
+        
+        # --- TAB 2: API Key ---
+        tab_api = ttk.Frame(notebook, style="Card.TFrame", padding=15)
+        notebook.add(tab_api, text="API 키 설정")
+        
+        lbl_api_desc = ttk.Label(tab_api, text="Gemini AI 요약 기능을 사용하기 위한 API Key를 설정합니다.\n키가 없으면 원문 전체를 요약 없이 그대로 수집합니다.")
+        lbl_api_desc.pack(anchor=tk.W, pady=(0, 15))
+        
+        lbl_status = ttk.Label(tab_api, text="", font=("Malgun Gothic", 10, "bold"))
+        lbl_status.pack(anchor=tk.W, pady=(0, 10))
+        
+        frm_api_input = ttk.Frame(tab_api, style="Card.TFrame")
+        frm_api_input.pack(fill=tk.X, pady=5)
+        
+        ttk.Label(frm_api_input, text="API Key:").pack(side=tk.LEFT, padx=(0, 10))
+        ent_api_key = ttk.Entry(frm_api_input, width=40, font=("Consolas", 9), show="*")
+        ent_api_key.pack(side=tk.LEFT, padx=(0, 10))
+        
+        def update_api_status():
+            has_key = bool(self.config.get("gemini_api_key"))
+            if has_key:
+                lbl_status.configure(text="✅ 현재 API 키가 저장되어 있습니다.", foreground="#059669")
+                ent_api_key.delete(0, tk.END)
+                ent_api_key.insert(0, self.config["gemini_api_key"])
+            else:
+                lbl_status.configure(text="❌ API 키가 등록되지 않았습니다.", foreground="#dc2626")
+                ent_api_key.delete(0, tk.END)
+            self.btn_settings.configure(text=self._get_settings_btn_text())
 
-    def _toggle_summary_checkbox(self):
-        if self.format_var.get() == "md":
-            self.chk_summary.configure(state=tk.NORMAL)
-        else:
-            self.chk_summary.configure(state=tk.DISABLED)
-            self.summary_var.set(False)
+        update_api_status()
+        
+        frm_api_btns = ttk.Frame(tab_api, style="Card.TFrame")
+        frm_api_btns.pack(fill=tk.X, pady=15)
+        
+        def save_api_key():
+            key = ent_api_key.get().strip()
+            if not key:
+                messagebox.showwarning("경고", "API 키를 입력하세요.", parent=popup)
+                return
+            
+            # API 키 검증 (UI 멈춤 방지를 위해 커서 상태 변경)
+            popup.config(cursor="wait")
+            popup.update()
+            try:
+                from semnews.ai_utils import validate_api_key
+                is_valid, msg = validate_api_key(key)
+                if not is_valid:
+                    messagebox.showerror("인증 실패", f"유효하지 않은 API 키입니다.\n(API 키가 틀렸거나 권한이 없습니다.)\n\n상세 오류:\n{msg}", parent=popup)
+                    return
+            finally:
+                popup.config(cursor="")
+                
+            self.config["gemini_api_key"] = key
+            self._save_config()
+            update_api_status()
+            messagebox.showinfo("성공", "API Key가 유효하며 안전하게 저장되었습니다.", parent=popup)
+            self.write_log("[*] Gemini API Key가 성공적으로 인증 및 갱신되었습니다.")
 
-    def _toggle_scheduler_widgets(self):
-        if self.scheduler_active_var.get():
-            self.cb_sched_hour.configure(state="readonly")
-            self.cb_sched_minute.configure(state="readonly")
-        else:
-            self.cb_sched_hour.configure(state="disabled")
-            self.cb_sched_minute.configure(state="disabled")
+        def remove_api_key():
+            if messagebox.askyesno("확인", "저장된 API Key를 삭제하시겠습니까?", parent=popup):
+                self.config["gemini_api_key"] = ""
+                self._save_config()
+                update_api_status()
+                messagebox.showinfo("성공", "API Key가 삭제되었습니다.", parent=popup)
+                self.write_log("[*] Gemini API Key가 제거되었습니다. (요약 기능 비활성화)")
+
+        ttk.Button(frm_api_btns, text="키 저장", style="Primary.TButton", command=save_api_key).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Button(frm_api_btns, text="키 제거", style="Danger.TButton", command=remove_api_key).pack(side=tk.LEFT)
 
     def write_log(self, message):
         self.root.after(0, self._safe_write_log, message)
@@ -222,45 +319,52 @@ class SemNewsGUI:
 
     def _open_selected_date_report(self):
         date_str = f"{self.cb_year.get()}-{self.cb_month.get()}-{self.cb_day.get()}"
-        output_dir = self.ent_dir.get().strip()
-        html_path = os.path.join(output_dir, date_str, f"{date_str}_뉴스_요약_리포트.html")
+        output_dir = self.config.get("output_dir", "./news_docs")
+        target_dir = os.path.join(output_dir, date_str)
+        html_path = os.path.join(target_dir, f"{date_str}_뉴스_요약_리포트.html")
         
         if os.path.exists(html_path):
             webbrowser.open(os.path.abspath(html_path))
             self.write_log(f"[*] {date_str} 리포트 열기 성공: {html_path}")
+        elif os.path.exists(target_dir) and any(f.endswith(".md") for f in os.listdir(target_dir)):
+            if messagebox.askyesno("리포트 자동 생성", f"{date_str} 날짜의 통합 HTML 리포트가 없습니다.\n해당 날짜에 수집된 기존 기사(md) 데이터를 취합하여 HTML 리포트를 지금 생성하시겠습니까?"):
+                self.write_log(f"[*] 기존 데이터를 기반으로 HTML 리포트를 생성합니다: {date_str}")
+                from semnews.summarize import compile_md_to_html
+                generated_html = compile_md_to_html(target_dir, date_str, html_path)
+                if generated_html and os.path.exists(generated_html):
+                    webbrowser.open(os.path.abspath(generated_html))
+                    self.write_log(f"[+] HTML 리포트 생성 및 열기 성공: {generated_html}")
+                else:
+                    messagebox.showerror("오류", "리포트 생성에 실패했습니다. 유효한 파싱 데이터가 없는지 확인하세요.")
         else:
-            messagebox.showerror("알림", f"{date_str} 날짜의 요약 리포트 HTML 파일을 찾지 못했습니다.\n수집을 먼저 실행했는지 확인해 주세요.")
+            messagebox.showerror("알림", f"{date_str} 날짜의 요약 리포트 HTML 또는 기존 수집된 기사(md) 데이터를 찾지 못했습니다.\n수집을 먼저 실행했는지 확인해 주세요.")
 
     def _check_existing_scheduler(self):
         task_name = "SemNewsDailyScraper"
         try:
             res = subprocess.run(f'schtasks /query /tn "{task_name}" /fo list', shell=True, capture_output=True, text=True)
             if res.returncode == 0:
-                self.scheduler_active_var.set(True)
+                if hasattr(self, 'scheduler_active_var'):
+                    self.scheduler_active_var.set(True)
                 time_match = re.search(r'(?:시작 시간|Start Time):\s*(\d{2}):(\d{2})', res.stdout, re.IGNORECASE)
                 if time_match:
-                    self.cb_sched_hour.set(time_match.group(1))
-                    self.cb_sched_minute.set(time_match.group(2))
-                    self.write_log(f"[*] 기존 자동 실행 작업 감지: 매일 {time_match.group(1)}시 {time_match.group(2)}분")
-                else:
-                    self.cb_sched_hour.set("08")
-                    self.cb_sched_minute.set("30")
-                self._toggle_scheduler_widgets()
+                    self.config["sched_hour"] = time_match.group(1)
+                    self.config["sched_minute"] = time_match.group(2)
             else:
-                self.scheduler_active_var.set(False)
-                self._toggle_scheduler_widgets()
+                if hasattr(self, 'scheduler_active_var'):
+                    self.scheduler_active_var.set(False)
         except Exception:
-            self.scheduler_active_var.set(False)
-            self._toggle_scheduler_widgets()
+            if hasattr(self, 'scheduler_active_var'):
+                self.scheduler_active_var.set(False)
 
-    def _apply_scheduler_settings(self):
+    def _apply_scheduler_settings(self, parent_window):
         is_active = self.scheduler_active_var.get()
         task_name = "SemNewsDailyScraper"
         
         if not is_active:
             try:
                 cmd_del = f'schtasks /delete /tn "{task_name}" /f'
-                res = subprocess.run(cmd_del, shell=True, capture_output=True, text=True)
+                subprocess.run(cmd_del, shell=True, capture_output=True, text=True)
                 
                 bat_path = os.path.abspath(os.path.join("review", "run_scraper.bat"))
                 if os.path.exists(bat_path):
@@ -270,13 +374,12 @@ class SemNewsGUI:
                         pass
                 
                 self.write_log("[*] 자동 실행 스케줄(작업 스케줄러)이 제거되었습니다.")
-                messagebox.showinfo("스케줄러", "자동 실행 스케줄이 취소 및 제거되었습니다.")
-                self._toggle_scheduler_widgets()
+                messagebox.showinfo("스케줄러", "자동 실행 스케줄이 취소 및 제거되었습니다.", parent=parent_window)
             except Exception as e:
-                messagebox.showerror("오류", f"스케줄 해제 중 에러 발생:\n{str(e)}")
+                messagebox.showerror("오류", f"스케줄 해제 중 에러 발생:\n{str(e)}", parent=parent_window)
             return
             
-        st_time = f"{self.cb_sched_hour.get()}:{self.cb_sched_minute.get()}"
+        st_time = f"{self.config['sched_hour']}:{self.config['sched_minute']}"
         
         try:
             workspace_path = os.path.abspath(".")
@@ -294,7 +397,6 @@ class SemNewsGUI:
                 main_py_path = os.path.abspath(os.path.join("SemNews", "src", "semnews", "__main__.py"))
                 bat_content = f'@echo off\ncd /d "{workspace_path}"\nstart "" "{pythonw_path}" "{main_py_path}" --open\n'
                 
-            # Windows CMD에서 한글 경로를 정상적으로 읽기 위해 ANSI(mbcs) 인코딩 사용
             with open(bat_path, "w", encoding="mbcs") as f:
                 f.write(bat_content)
                 
@@ -303,15 +405,14 @@ class SemNewsGUI:
             
             if res.returncode == 0:
                 self.write_log(f"[*] 아침 자동 실행 스케줄 등록 완료: 매일 {st_time}")
-                messagebox.showinfo("스케줄러", f"매일 {st_time}에 백그라운드로 실행되어 기사를 자동 팝업하도록 등록되었습니다.")
-                self._toggle_scheduler_widgets()
+                messagebox.showinfo("스케줄러", f"매일 {st_time}에 백그라운드로 실행되도록 등록되었습니다.", parent=parent_window)
             else:
                 err = res.stderr.strip()
                 self.write_log(f"[!] 스케줄 등록 실패: {err}")
-                messagebox.showerror("오류", f"윈도우 작업 스케줄러 등록 실패:\n{err}")
+                messagebox.showerror("오류", f"윈도우 작업 스케줄러 등록 실패:\n{err}", parent=parent_window)
                 
         except Exception as e:
-            messagebox.showerror("오류", f"스케줄 작업 구성 중 예외 발생:\n{str(e)}")
+            messagebox.showerror("오류", f"스케줄 작업 구성 중 예외 발생:\n{str(e)}", parent=parent_window)
 
     def _start_crawling_thread(self):
         if self.is_running:
@@ -324,9 +425,9 @@ class SemNewsGUI:
             messagebox.showerror("오류", "올바르지 않은 날짜 조합입니다.")
             return
             
-        output_dir = self.ent_dir.get().strip()
+        output_dir = self.config.get("output_dir", "").strip()
         if not output_dir:
-            messagebox.showerror("오류", "저장 폴더 경로를 지정하세요.")
+            messagebox.showerror("오류", "저장 폴더 경로를 지정하세요. (설정에서 확인)")
             return
             
         self.is_running = True
@@ -338,8 +439,8 @@ class SemNewsGUI:
         threading.Thread(target=self._crawling_worker, args=(date_str, output_dir), daemon=True).start()
 
     def _crawling_worker(self, date_str, output_dir):
-        file_format = self.format_var.get()
-        no_summary = not self.summary_var.get()
+        file_format = self.config.get("format", "md")
+        no_summary = not self.config.get("summary", True)
         
         self.write_log(f"[*] 뉴스 수집 작업 시작 (대상 날짜: {date_str})")
         self.write_log("-" * 60)
@@ -391,3 +492,4 @@ def start_gui():
 
 if __name__ == "__main__":
     start_gui()
+

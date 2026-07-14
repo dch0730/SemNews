@@ -85,7 +85,7 @@ def fetch_news_links(target_date: str) -> list[dict]:
         
     return links
 
-def extract_article_content(url: str) -> str:
+def extract_article_content(url: str) -> tuple[str, str | None]:
     """
     Fetches the URL and extracts clean article text.
     """
@@ -98,19 +98,15 @@ def extract_article_content(url: str) -> str:
             response.encoding = response.apparent_encoding
             
         if response.status_code != 200:
-            return f"Error: Failed to fetch article content (HTTP {response.status_code})"
+            return f"Error: Failed to fetch article content (HTTP {response.status_code})", None
     except Exception as e:
-        return f"Error: Failed to connect to article URL ({str(e)})"
+        return f"Error: Failed to connect to article URL ({str(e)})", None
         
     try:
         soup = BeautifulSoup(response.text, "lxml")
     except Exception:
         soup = BeautifulSoup(response.text, "html.parser")
     
-    # Strip script/style tags
-    for tag in soup(["script", "style", "iframe", "header", "footer", "nav", "aside", "form"]):
-        tag.decompose()
-        
     # Selectors for main article body in popular Korean portal/news sites
     selectors = [
         "#newsct_article",         # Naver News main body
@@ -132,6 +128,31 @@ def extract_article_content(url: str) -> str:
             article_body = element
             break
             
+    # Extract main image BEFORE decomposing tags if possible.
+    main_img_url = None
+    if article_body:
+        # 여러 img 태그 중 유효한 첫 번째 이미지를 찾음 (Lazy-loading 속성 우선 체크)
+        for img in article_body.find_all("img"):
+            src = img.get("data-src") or img.get("data-original") or img.get("lazy-src") or img.get("src")
+            if src and not src.startswith("data:") and not src.endswith(".gif"):
+                main_img_url = urljoin(url, src)
+                break
+                
+    # 본문 안에서 이미지를 찾지 못했거나, 본문 추출을 실패한 경우 공통으로 메타태그(og:image) 폴백 적용
+    if not main_img_url:
+        og_img = soup.find("meta", property="og:image")
+        if og_img and og_img.get("content"):
+            main_img_url = og_img.get("content")
+        else:
+            # property 대신 name 속성을 쓰는 일부 언론사 대응
+            og_img = soup.find("meta", attrs={"name": "og:image"})
+            if og_img and og_img.get("content"):
+                main_img_url = og_img.get("content")
+
+    # Strip script/style tags
+    for tag in soup(["script", "style", "iframe", "header", "footer", "nav", "aside", "form"]):
+        tag.decompose()
+        
     if article_body:
         # Extract paragraph-like structures
         paragraphs = []
@@ -143,14 +164,14 @@ def extract_article_content(url: str) -> str:
                     paragraphs.append(text)
                     
         if paragraphs:
-            return "\n\n".join(paragraphs)
+            return "\n\n".join(paragraphs), main_img_url
         else:
             # Fallback text extraction
             text_lines = []
             for item in article_body.stripped_strings:
                 if len(item) > 15:
                     text_lines.append(item)
-            return "\n\n".join(text_lines)
+            return "\n\n".join(text_lines), main_img_url
             
     # Universal fallback: gather all p tags
     paragraphs = []
@@ -161,7 +182,7 @@ def extract_article_content(url: str) -> str:
             paragraphs.append(text)
             
     if paragraphs:
-        return "\n\n".join(paragraphs)
+        return "\n\n".join(paragraphs), main_img_url
         
     # Hard fallback: body text
     body = soup.find("body")
@@ -170,11 +191,11 @@ def extract_article_content(url: str) -> str:
         for line in body.stripped_strings:
             if len(line) > 25:
                 text_lines.append(line)
-        return "\n\n".join(text_lines)
+        return "\n\n".join(text_lines), main_img_url
         
-    return "Error: Could not extract body text from article"
+    return "Error: Could not extract body text from article", None
 
-def save_to_doc(title: str, content: str, date: str, url: str, output_dir: str, file_format: str = "md") -> str:
+def save_to_doc(title: str, content: str, date: str, url: str, output_dir: str, file_format: str = "md", img_url: str | None = None, ai_summary: str | None = None) -> str:
     """
     Saves the article to a file in output_dir.
     Supported formats: 'md', 'txt', 'docx'
@@ -196,7 +217,7 @@ def save_to_doc(title: str, content: str, date: str, url: str, output_dir: str, 
             # Fall back to md if python-docx is not installed
             file_format = "md"
             filepath = os.path.join(output_dir, f"{date}_{safe_title}.md")
-            return _save_markdown(filepath, title, content, date, url)
+            return _save_markdown(filepath, title, content, date, url, img_url, ai_summary)
             
         doc = docx.Document()
         
@@ -234,15 +255,23 @@ def save_to_doc(title: str, content: str, date: str, url: str, output_dir: str, 
             f.write(content)
             
     else: # Default is md
-        _save_markdown(filepath, title, content, date, url)
+        _save_markdown(filepath, title, content, date, url, img_url, ai_summary)
         
     return filepath
 
-def _save_markdown(filepath: str, title: str, content: str, date: str, url: str) -> str:
+def _save_markdown(filepath: str, title: str, content: str, date: str, url: str, img_url: str | None = None, ai_summary: str | None = None) -> str:
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(f"# {title}\n\n")
         f.write(f"- **날짜**: {date}\n")
         f.write(f"- **출처 URL**: [{url}]({url})\n\n")
+        
+        if img_url:
+            f.write(f"![대표이미지]({img_url})\n\n")
+            
+        if ai_summary:
+            f.write("## AI 요약\n\n")
+            f.write(f"{ai_summary}\n\n")
+            
         f.write("---\n\n")
         f.write(content)
     return filepath

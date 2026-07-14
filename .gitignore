@@ -48,3 +48,6 @@ review/
 
 #agent
 .agents_backup
+
+#key
+config.json

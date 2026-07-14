@@ -1,0 +1,36 @@
+# Development History (Git Log Format)
+
+이 파일은 `SemNews` 프로젝트의 주요 개발 변경 사항을 Git 커밋 로그 스타일로 기록하고 관리하는 문서입니다.
+
+---
+
+* **Commit**: d4f8a9e
+* **Author**: AI Agent
+* **Date**: 2026-07-14
+* **Category**: feat/fix
+* **Message**: Gemini API 고도화, 429 에러 대응 및 이미지 수집 버그 수정
+  * [feat] GUI 설정에서 API 키 저장 시 즉각적인 유효성 검증 기능 추가 (`gui.py`, `ai_utils.py`)
+  * [fix] 단종된 Gemini 1.5 버전을 대체하여 2026년 기준 가용 모델(2.x/3.x)로 우선순위 재조정
+  * [fix] API 호출 전 무조건 4초 대기하던 비효율 로직을 마지막 호출 시간 기반 스마트 대기로 개선
+  * [feat] 크레딧 소진(429 에러) 감지 시 이후 기사부터 AI 요약을 자동 비활성화하고, HTML 리포트에 에러가 노출되지 않도록 숨김 처리 (`cli.py`)
+  * [fix] 언론사 지연 로딩(Lazy-loading) 썸네일 수집 지원 및 `og:image` 메타 태그 폴백 로직 강화 (`scraper.py`)
+
+---
+
+* **Commit**: b9c0d32
+* **Author**: AI Agent
+* **Date**: 2026-07-03
+* **Category**: docs
+* **Message**: AGENTS.md 파일에 배포 및 패키징 관련 규칙(Retrospective) 추가
+  * 작업 스케줄러 버그 해결 과정의 교훈을 바탕으로 PyInstaller 실행 경로(`sys.frozen`) 처리 지침 추가.
+  * 윈도우 환경 배치 파일 동적 생성 시 한글 인코딩(`mbcs`) 처리 필수 규정 추가.
+
+---
+
+* **Commit**: a8f9c21
+* **Author**: AI Agent
+* **Date**: 2026-07-03
+* **Category**: fix
+* **Message**: 작업 스케줄러 등록 시 PyInstaller 실행 환경 경로 오류 및 한글 경로 인코딩 깨짐 문제 해결
+  * `sys.frozen` 속성을 검사하여 패키징된 실행 파일(`sys.executable`) 경로를 올바르게 찾도록 수정.
+  * 윈도우 작업 스케줄러(`cmd.exe`)가 한글 경로를 정상적으로 읽도록 `.bat` 파일 저장 인코딩을 `utf-8`에서 `mbcs`로 변경.

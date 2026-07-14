@@ -58,17 +58,36 @@ def run_workflow(
     logger("-" * 60)
     
     success_count = 0
+    ai_disabled_due_to_error = False
     for idx, item in enumerate(news_items, 1):
         title = item["title"]
         url = item["url"]
         
         logger(f"[{idx}/{total}] 기사 크롤링 중: {title[:40]}...")
-        content = extract_article_content(url)
+        content, img_url = extract_article_content(url)
         
         if content.startswith("Error:"):
             logger(f"    [!] 크롤링 실패: {content}")
             continue
             
+        ai_summary = None
+        # 파일 포맷이 md이고 no_summary가 아닐 때만 AI 요약 수행
+        if file_format == "md" and not no_summary and not ai_disabled_due_to_error:
+            from semnews.ai_utils import summarize_article
+            logger(f"    [*] AI 요약 중 (안전 대기 4초)...")
+            ai_summary = summarize_article(content)
+            
+            if ai_summary and "[AI 요약 실패]" in ai_summary:
+                logger(f"    {ai_summary}")
+                if "429" in ai_summary:
+                    logger(f"    [!] 429 에러 감지: 크레딧/할당량 부족으로 이후 기사부터 AI 요약을 자동 비활성화합니다.")
+                    ai_disabled_due_to_error = True
+                
+                # 에러 메시지가 마크다운 및 HTML 결과물(UI)에 노출되지 않도록 AI 요약 내용을 무효화
+                ai_summary = None
+            else:
+                logger(f"    [+] AI 요약 완료")
+
         logger(f"    [+] 본문 추출 성공 (길이: {len(content)}자). 파일 저장 중...")
         saved_path = save_to_doc(
             title=title,
@@ -76,7 +95,9 @@ def run_workflow(
             date=date_str,
             url=url,
             output_dir=target_dir,
-            file_format=file_format
+            file_format=file_format,
+            img_url=img_url,
+            ai_summary=ai_summary
         )
         logger(f"    [+] 저장 완료: {saved_path}")
         success_count += 1
