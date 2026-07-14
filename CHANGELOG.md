@@ -19,10 +19,11 @@
 * **Author**: AI Agent
 * **Date**: 2026-07-14
 * **Category**: docs
-* **Message**: 파이썬 프로젝트 환경(GUI, API, 파싱 등)에 특화된 지역 에이전트 지침 고도화
+* **Message**: 파이썬 프로젝트 환경(GUI, API, 보안 등)에 특화된 지역 에이전트 지침 고도화
   * [docs] `.agents/AGENTS.md`에 파이썬 GUI 개발 시 OS별 렌더링 파편화 방지 및 PyInstaller 패키징 대응을 위한 Base64 아이콘 내장 규정 추가
   * [docs] `google.genai` SDK 사용 강제 및 `tkinter` 람다 클로저 버그 방지 규칙 추가
   * [docs] BeautifulSoup 비구조화 HTML 본문 파싱 시 `.get_text(separator='\n')` 강제 사용 규정 명문화
+  * [docs] 로컬 자격 증명(API Key 등) 평문 저장 금지 및 Windows DPAPI 우선 적용 보안 가이드 명문화
 
 
 * **Commit**: a8b7c6d
