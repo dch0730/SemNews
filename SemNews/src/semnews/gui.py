@@ -12,6 +12,37 @@ from semnews.cli import run_workflow
 
 CONFIG_PATH = os.path.abspath(os.path.join(".", "config.json"))
 
+class SettingsBadgeButton(ttk.Frame):
+    def __init__(self, parent, bg_color, command=None):
+        super().__init__(parent, style="TFrame")
+        self.command = command
+        
+        # 기어 아이콘 (Material Design Base64)
+        b64_data = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAB7klEQVR4Ae3ZAUQsQRjA8SfdHjkIAN6pAh7cQ+DlKYeiQwiVqgQCBwBAUSeEQgQJiCCKBAQA1SEoSUQnBFQn0n790cKxdr6b1Qz2zw9g18fszdzur6xUy8oKMIihGIPIw9sOIQmO4W0NSIJneFkBIcRAN7yrBDE0AO+aUAwwhR+tDxXkENeGYoAtxJXDGPqRSl14gOAJNfQgaggXEKU6yogqYhUNCB5RgHXLkBYhTrGLEGJhDyf4hLSowarfeIM48o5etN0+xLFDtNU/hBAPlKGqA+cQC6+4/fYKsXCFThg3Z3GzM4wgQFSAEZxZXHcJxq1AlD5QRVJVfECU1mFcJzYhClWYVoUo7CAPdZN4MVw22kyWUxMLsOoPrhNuNAptownXvEMJqVSGxHhDAG1BwiZZQWpNQ2LcoN1uIDFmkFozDgaYRWpVHCyhcaRSCXcOHuJ7/IVVC2g6/hmdh7o8djzayLaRg3HrHh4l1mDckoeHuUXtWejKo+N0HR32u687/+3fdbpzgLbrxTvEkSaKsKoGafGJE+xBLITYxWnM/+8VWFfAIwQNrKKIqDLqEKVLDCOqBzU8QfCALqRSP8YSNpMtiKENxJVDBX340aYUA0zAuwYUA5TgXd2KB7cAL3uGJGjA245U7zqzz6xZWVlfh+obkxXDdbwAAAAASUVORK5CYII="
+        # 48x48 이미지를 절반(24x24)으로 부드럽게 축소하여 사용
+        self.img_gear = tk.PhotoImage(data=b64_data).subsample(2, 2)
+        
+        self.lbl_icon = tk.Label(self, image=self.img_gear, bg=bg_color, cursor="hand2")
+        self.lbl_icon.pack(padx=2, pady=2)
+        self.lbl_icon.bind("<Button-1>", lambda e: self._on_click())
+        
+        # 뱃지 (Canvas를 활용한 동그란 태그)
+        self.badge_canvas = tk.Canvas(self, width=12, height=12, bg=bg_color, highlightthickness=0)
+        self.badge = self.badge_canvas.create_oval(2, 2, 11, 11, fill="#ef4444", outline=bg_color, width=1.5)
+        # 우측 하단에 뱃지 배치
+        self.badge_canvas.place(relx=1.0, rely=1.0, x=0, y=0, anchor="se")
+        self.badge_canvas.bind("<Button-1>", lambda e: self._on_click())
+        self.badge_canvas.config(cursor="hand2")
+        
+    def set_status(self, connected: bool):
+        color = "#10b981" if connected else "#ef4444"
+        self.badge_canvas.itemconfig(self.badge, fill=color)
+
+    def _on_click(self):
+        if self.command:
+            self.command()
+
+
 class SemNewsGUI:
     def __init__(self, root):
         self.root = root
@@ -93,8 +124,9 @@ class SemNewsGUI:
         lbl_title = ttk.Label(title_frame, text="KSIA 뉴스 대시보드", style="Header.TLabel")
         lbl_title.pack(side=tk.LEFT)
         
-        self.btn_settings = ttk.Button(title_frame, text=self._get_settings_btn_text(), style="Secondary.TButton", command=self._open_settings_popup)
-        self.btn_settings.pack(side=tk.RIGHT)
+        self.btn_settings = SettingsBadgeButton(title_frame, bg_color=self.bg_color, command=self._open_settings_popup)
+        self.btn_settings.pack(side=tk.RIGHT, pady=(0, 2))
+        self._update_settings_badge()
         
         lbl_subtitle = ttk.Label(header_frame, text="수집할 날짜를 선택하고 뉴스 크롤링을 시작하세요.", style="Sub.TLabel")
         lbl_subtitle.pack(anchor=tk.W, pady=(2, 0))
@@ -153,10 +185,10 @@ class SemNewsGUI:
         self.write_log("[*] 가상환경 파이썬 패키지 로딩 완료.")
         self.write_log("[*] 옵션을 선택한 후 [뉴스 수집 시작]을 클릭하세요.")
 
-    def _get_settings_btn_text(self):
+    def _update_settings_badge(self):
         has_key = bool(self.config.get("gemini_api_key"))
-        status = "연동됨" if has_key else "미연동"
-        return f"⚙️ 설정 (API {status})"
+        if hasattr(self, 'btn_settings'):
+            self.btn_settings.set_status(has_key)
 
     def _open_settings_popup(self):
         popup = tk.Toplevel(self.root)
@@ -268,7 +300,7 @@ class SemNewsGUI:
             else:
                 lbl_status.configure(text="❌ API 키가 등록되지 않았습니다.", foreground="#dc2626")
                 ent_api_key.delete(0, tk.END)
-            self.btn_settings.configure(text=self._get_settings_btn_text())
+            self._update_settings_badge()
 
         update_api_status()
         
@@ -466,8 +498,9 @@ class SemNewsGUI:
                 self.root.after(0, lambda: messagebox.showinfo("완료", "뉴스 기사 수집 작업이 완료되었습니다."))
                 
         except Exception as e:
-            self.write_log(f"[!] 심각한 시스템 에러 발생: {str(e)}")
-            self.root.after(0, lambda: messagebox.showerror("에러", f"작업 중 오류가 발생했습니다:\n{str(e)}"))
+            err_msg = str(e)
+            self.write_log(f"[!] 심각한 시스템 에러 발생: {err_msg}")
+            self.root.after(0, lambda m=err_msg: messagebox.showerror("에러", f"작업 중 오류가 발생했습니다:\n{m}"))
             
         finally:
             self.is_running = False

@@ -499,7 +499,7 @@ def generate_html_summary(articles: list[dict], date: str, output_path: str) -> 
         
     has_ai_summary = any(bool(art.get("ai_summary")) for art in articles)
     if has_ai_summary:
-        ai_status_html = '<div class="stat-item" style="color: #60a5fa;">AI 모델: <strong>Gemini 1.5 Flash ⚡</strong></div>'
+        ai_status_html = '<div class="stat-item" style="color: #60a5fa;">AI 모델: <strong>Gemini Flash (2.x/3.x) ⚡</strong></div>'
     else:
         ai_status_html = '<div class="stat-item" style="color: #94a3b8;">AI 요약: <strong>미적용 (원문 제공)</strong></div>'
 

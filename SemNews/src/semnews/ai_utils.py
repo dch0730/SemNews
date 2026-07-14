@@ -1,7 +1,7 @@
 import os
 import json
 import time
-import google.generativeai as genai
+from google import genai
 
 CONFIG_PATH = os.path.abspath("config.json")
 
@@ -21,9 +21,8 @@ def validate_api_key(api_key: str) -> tuple[bool, str]:
     Returns (True, "") if valid, (False, error_message) if invalid.
     """
     try:
-        genai.configure(api_key=api_key)
-        # Use list_models instead of get_model to avoid 404 on specific model versions
-        models = list(genai.list_models())
+        client = genai.Client(api_key=api_key)
+        models = list(client.models.list())
         if not models:
             return False, "API 키는 유효하지만 사용 가능한 모델이 없습니다."
         return True, "API 키 인증 성공"
@@ -44,23 +43,21 @@ def summarize_article(text: str) -> str | None:
         return None
         
     try:
-        genai.configure(api_key=api_key)
+        client = genai.Client(api_key=api_key)
         
         # 구글의 API 모델 지원 현황(2026년 기준)에 맞춰 우선순위 재조정
-        # 하위 버전(더 안정적이고 저렴한)부터 우선적으로 선택되도록 배치합니다.
         preferred_models = [
-            'models/gemini-2.0-flash',
-            'models/gemini-2.0-flash-lite',
+            'gemini-2.0-flash',
+            'gemini-2.0-flash-lite',
+            'gemini-2.5-flash',
+            'gemini-2.5-flash-lite',
+            'gemini-3.1-flash-lite',
+            'gemini-3.5-flash',
             'models/gemini-2.5-flash',
-            'models/gemini-2.5-flash-lite',
-            'models/gemini-3.1-flash-lite',
-            'models/gemini-3.5-flash'
+            'models/gemini-2.0-flash'
         ]
         
-        available_models = [
-            m.name for m in genai.list_models() 
-            if 'generateContent' in m.supported_generation_methods
-        ]
+        available_models = [m.name for m in client.models.list()]
         
         model_name = None
         for pref in preferred_models:
@@ -74,11 +71,8 @@ def summarize_article(text: str) -> str | None:
             if fallback_flash:
                 model_name = fallback_flash[0]
             else:
-                model_name = 'models/gemini-1.5-flash' # 최후의 수단
-        
-        model = genai.GenerativeModel(model_name)
-        
-        # Determine prompt based on length
+                model_name = 'gemini-2.5-flash' # 최후의 수단
+
         if len(text) < 1500:
             sys_instruction = (
                 "너는 반도체 산업 전문 뉴스 요약기야. "
@@ -100,7 +94,10 @@ def summarize_article(text: str) -> str | None:
         if elapsed < 4.0:
             time.sleep(4.0 - elapsed)
             
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model=model_name,
+            contents=prompt
+        )
         
         # 요청이 완료된 시간을 갱신
         _last_request_time = time.time()

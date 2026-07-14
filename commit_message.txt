@@ -1,5 +1,7 @@
-feat/fix: 기사 본문 추출 로직 고도화 및 불필요한 푸터 필터링 적용
+feat/fix: 설정 UI 모던화 및 구글 AI SDK 최신화, 버그 해결
 
-- [feat] 언론사 자체 기사 요약본(.media_end_summary 등) 추출 및 마크다운 인용구 강조 기능 추가
-- [feat] 기사 하단 저작권, 발행인 정보 등 불필요한 텍스트 필터링 적용
-- [fix] 네이버 뉴스 등에서 구조화 파싱 오류로 텍스트 본문이 누락되던 현상 해결
+- [feat] 설정 버튼 텍스트를 Material Design 아이콘(Base64) 및 캔버스 기반 알림 배지로 교체
+- [refactor] 지원 종료된 `google.generativeai`를 최신 `google.genai` 패키지로 전면 마이그레이션 (`ai_utils.py`, `pyproject.toml`)
+- [feat] HTML 요약 리포트에 표시되는 모델명을 동적 버전명(`Gemini Flash (2.x/3.x)`)으로 변경
+- [fix] `gui.py` 예외 처리부(try-except)의 람다(lambda) 클로저 스코프 문제로 인한 `NameError` 런타임 에러 완전 해결
+- [fix] 설정 뱃지 주변의 사각형 스타일 렌더링(TFrame) 매칭 오류 수정

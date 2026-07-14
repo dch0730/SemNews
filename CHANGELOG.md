@@ -4,6 +4,18 @@
 
 ---
 
+* **Commit**: a8b7c6d
+* **Author**: AI Agent
+* **Date**: 2026-07-14
+* **Category**: feat/fix/refactor
+* **Message**: 설정 UI 모던화, 구글 AI SDK 마이그레이션 및 예외 처리 버그 수정
+  * [feat] 설정 버튼을 텍스트에서 Material Design 톱니바퀴 아이콘(Base64)과 캔버스 기반 알림 배지(API 연동 상태 표시)로 교체 (`gui.py`)
+  * [refactor] 지원 종료된 `google.generativeai`를 최신 `google.genai` 패키지로 전면 마이그레이션 (`ai_utils.py`, `pyproject.toml`)
+  * [feat] HTML 요약 리포트에 표시되는 AI 모델명을 고정 텍스트에서 동적 버전명(`Gemini Flash (2.x/3.x)`)으로 변경 (`summarize.py`)
+  * [fix] `gui.py` 예외 처리(try-except) 블록에서 람다(lambda) 클로저 스코프 문제로 발생하던 `NameError: cannot access free variable 'e'` 런타임 에러 해결
+  * [fix] 설정 뱃지 주변에 사각형 배경이 렌더링되던 스타일(TFrame) 매칭 오류 수정
+
+
 * **Commit**: a7e4b9c
 * **Author**: AI Agent
 * **Date**: 2026-07-14
