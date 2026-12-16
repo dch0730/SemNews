@@ -2,7 +2,28 @@
 
 이 파일은 `SemNews` 프로젝트의 주요 개발 변경 사항을 Git 커밋 로그 스타일로 기록하고 관리하는 문서입니다.
 
----
+* **Commit**: 8ae6ed7
+* **Author**: AI Agent
+* **Date**: 2026-12-16
+* **Category**: feat/fix/test/security
+* **Message**: 주간 종합 리포트(Weekly) 및 슬랙(Slack) 일간 뉴스 자동 송부 기능 도입
+  * [feat] 슬랙 Incoming Webhook 기반 일간 뉴스 자동/수동 발송 모듈 구현 (`slack.py`)
+  * [feat] 로컬 기사 존재 시 크롤링을 건너뛰는 캐시 우선 전송 정책 및 기사 전체 상세 요약 분할(Chunking) 발송 지원 (`slack.py`)
+  * [feat] 환경 설정 팝업 내 [슬랙 연동] 탭(Webhook URL 설정, 테스트 전송, 아침 스케줄러 자동 발송 연동) 신설 (`gui.py`)
+  * [feat] 메인 화면 '선택 리포트 열기' 및 '보고서 확인하기' 클릭 시 슬랙 채널로도 송부할지 묻는 대화형 팝업 연동 (`gui.py`)
+  * [refactor] 환경 설정의 중복 일간 뉴스 송부 UI를 제거하고 메인 화면 확인 팝업으로 단일화 (`gui.py`)
+  * [feat] CLI 옵션(`--slack`, `--slack-webhook`) 추가로 터미널 및 자동화 스크립트 발송 지원 (`cli.py`)
+  * [security] 슬랙 Webhook URL을 Windows DPAPI로 안전하게 암호화하여 저장 (`gui.py`, `security.py`)
+  * [test] 슬랙 메시지 청크 분할 및 캐시 우선 전송 로직 단위 테스트 구축 (`test_slack.py`)
+  * [feat] 과거 7일간 수집 기사를 통합 분석하는 주간 리포트 엔진 구현 (`weekly.py`)
+  * [feat] Gemini AI 기반 주간 핵심 요약 및 카테고리별 동향 분석 리포트 생성 (`weekly.py`)
+  * [feat] 환경 설정 팝업 내 [주간 요약] 탭 신설 및 금요일 자동 스케줄러 등록 지원 (`gui.py`, `schedule_weekly.bat`)
+  * [fix] `extract_article_content` 튜플 반환값에 맞추어 단위 테스트 언패킹 수정 (`test_scraper.py`, `docs/TROUBLESHOOTING.md`)
+  * [fix] Python 3.14/Tcl 9.0 zipfs 환경에서 PyInstaller 번들링 시 `_tcl_data` 누락 런타임 크래시 해결 및 spec 자동 언팩 인젝션 구현 (`반도체뉴스알리미.spec`, `docs/TROUBLESHOOTING.md`)
+  * [test] 주간 요약 기능 및 Fallback 로직 검증 단위 테스트 구축 (`test_weekly.py`)
+  * [refactor] 메인 화면에서 주간 버튼을 분리하여 일간 수집에 집중되도록 단순화하고, UI/마크다운 내 불필요한 이모지 제거 및 `pathlib.Path` 기반 절대 경로 리팩토링 (`gui.py`, `weekly.py`)
+  * [build] PyInstaller 기반 `반도체뉴스알리미.exe` 최신 배포 바이너리 빌드 및 정상 구동 검증 완료 (`dist/반도체뉴스알리미.exe`)
+
 
 * **Commit**: b1a2c3d
 * **Author**: AI Agent
