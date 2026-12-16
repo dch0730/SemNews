@@ -4,6 +4,9 @@ import os
 import sys
 from semnews.scraper import fetch_news_links, extract_article_content, save_to_doc
 from semnews.summarize import compile_md_to_html
+from semnews.weekly import generate_weekly_summary
+from semnews.slack import send_daily_news_to_slack
+from semnews.security import decrypt_api_key
 
 def validate_date(date_str: str) -> str:
     try:
@@ -18,6 +21,7 @@ def run_workflow(
     file_format: str = "md",
     no_summary: bool = False,
     summarize_only: bool = False,
+    use_ai: bool = True,
     logger=print
 ) -> str | None:
     """
@@ -58,7 +62,7 @@ def run_workflow(
     logger("-" * 60)
     
     success_count = 0
-    ai_disabled_due_to_error = False
+    ai_disabled_due_to_error = not use_ai
     for idx, item in enumerate(news_items, 1):
         title = item["title"]
         url = item["url"]
@@ -156,21 +160,85 @@ def main() -> None:
         action="store_true",
         help="수집 완료 후 요약 HTML 리포트를 브라우저에 자동으로 엽니다."
     )
+    parser.add_argument(
+        "--weekly",
+        action="store_true",
+        help="당일 기준 과거 7일간의 수집된 기사들을 바탕으로 주간 요약 리포트를 생성합니다."
+    )
+    parser.add_argument(
+        "--no-ai",
+        action="store_true",
+        help="일간/주간 요약 시 AI 기능을 강제로 비활성화합니다."
+    )
+    parser.add_argument(
+        "--slack",
+        action="store_true",
+        help="수집 완료 후(또는 캐시된 기사) 슬랙 Incoming Webhook으로 일간 뉴스를 전송합니다."
+    )
+    parser.add_argument(
+        "--slack-webhook",
+        default=None,
+        help="슬랙 Webhook URL (미지정 시 config.json 또는 환경변수 SLACK_WEBHOOK_URL 참조)"
+    )
     
     args = parser.parse_args()
     
-    saved_html = run_workflow(
-        date_str=args.date,
-        base_output_dir=args.output_dir,
-        file_format=args.format,
-        no_summary=args.no_summary,
-        summarize_only=args.summarize_only,
-        logger=print
-    )
-    
-    if args.open and saved_html and os.path.exists(saved_html):
-        import webbrowser
-        webbrowser.open(os.path.abspath(saved_html))
+    if args.weekly:
+        weekly_html = generate_weekly_summary(
+            base_output_dir=args.output_dir,
+            end_date_str=args.date,
+            use_ai=not args.no_ai,
+            logger=print
+        )
+        if args.open and weekly_html and os.path.exists(weekly_html):
+            import webbrowser
+            webbrowser.open(os.path.abspath(weekly_html))
+    else:
+        saved_html = run_workflow(
+            date_str=args.date,
+            base_output_dir=args.output_dir,
+            file_format=args.format,
+            no_summary=args.no_summary,
+            summarize_only=args.summarize_only,
+            use_ai=not args.no_ai,
+            logger=print
+        )
+        
+        if args.open and saved_html and os.path.exists(saved_html):
+            import webbrowser
+            webbrowser.open(os.path.abspath(saved_html))
+
+    if args.slack:
+        webhook_url = args.slack_webhook
+        if not webhook_url:
+            # 1. 환경변수 확인
+            webhook_url = os.environ.get("SLACK_WEBHOOK_URL")
+        if not webhook_url:
+            # 2. config.json 확인
+            import json
+            cfg_path = os.path.abspath(os.path.join(".", "config.json"))
+            if os.path.exists(cfg_path):
+                try:
+                    with open(cfg_path, "r", encoding="utf-8") as f:
+                        cfg = json.load(f)
+                        raw_webhook = cfg.get("slack_webhook_url", "")
+                        if raw_webhook:
+                            webhook_url = decrypt_api_key(raw_webhook)
+                except Exception:
+                    pass
+        
+        if not webhook_url:
+            print("[!] 슬랙 Webhook URL이 설정되지 않아 전송을 건너뜁니다.")
+        else:
+            print("[*] 슬랙으로 일간 뉴스를 전송합니다...")
+            send_daily_news_to_slack(
+                date_str=args.date,
+                base_output_dir=args.output_dir,
+                webhook_url=webhook_url,
+                force_scrape=False,
+                use_ai=not args.no_ai,
+                logger=print
+            )
 
 if __name__ == "__main__":
     main()

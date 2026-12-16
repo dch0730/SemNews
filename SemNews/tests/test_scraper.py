@@ -13,7 +13,7 @@ def test_fetch_news_links():
 def test_extract_article_content():
     # Test using a known Naver News article URL from the list
     url = "https://n.news.naver.com/mnews/article/030/0003438155?rc=N&ntype=RANKING"
-    content = extract_article_content(url)
+    content, img_url = extract_article_content(url)
     assert not content.startswith("Error:"), f"Extraction failed with: {content}"
     assert len(content) > 100, "Extracted content should be of substantial length"
 
